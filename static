@@ -1,5 +1,237 @@
-__pycache__/
-*.py[cod]
-work/
-.env
-.DS_Store
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>听力题目生成器 · 在线版</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --line:#e5e7eb; --blue:#2563eb; --blue-soft:#eff6ff;
+    --green:#059669; --green-soft:#ecfdf5; --amber:#d97706; --amber-soft:#fffbeb;
+    --red:#dc2626; --red-soft:#fef2f2; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+       line-height:1.6;padding:28px 16px 56px}
+  .wrap{max-width:920px;margin:0 auto}
+  header{text-align:center;margin-bottom:28px}
+  header h1{margin:0 0 6px;font-size:26px;letter-spacing:.5px}
+  header p{margin:0;color:var(--muted);font-size:14px}
+  .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+       background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+       padding:12px 16px;margin-bottom:20px;font-size:13px}
+  .bar label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+  .bar input{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;
+             width:140px;background:#fff;color:var(--ink)}
+  .bar input.code{width:110px}
+  .sid{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--blue);font-weight:600}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:680px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+        padding:20px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+  .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;
+       background:var(--blue-soft);color:var(--blue);margin-bottom:10px}
+  .tag.t2{background:var(--amber-soft);color:var(--amber)}
+  .tag.t3{background:var(--green-soft);color:var(--green)}
+  .card h2{margin:0 0 4px;font-size:17px}
+  .hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:26px 16px;text-align:center;
+        cursor:pointer;transition:.15s;background:#fafbfd}
+  .drop:hover,.drop.over{border-color:var(--blue);background:var(--blue-soft)}
+  .drop input{display:none}
+  .drop strong{display:block;font-size:14px;color:var(--blue);margin-bottom:4px}
+  .drop span{font-size:12px;color:var(--muted)}
+  .field{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  .field input{border:1px solid var(--line);border-radius:8px;padding:6px 10px;flex:1;
+               font-size:13px;background:#fff;color:var(--ink)}
+  .msg{margin-top:12px;font-size:13px;min-height:20px}
+  .msg.ok{color:var(--green)} .msg.err{color:var(--red)}
+  .download{margin-top:18px;text-align:center}
+  .btn{background:var(--green);color:#fff;border:0;border-radius:10px;padding:13px 28px;
+       font-size:15px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn:hover{filter:brightness(1.07)} .btn:disabled{opacity:.55;cursor:not-allowed}
+  .status{margin-top:22px;background:var(--card);border:1px solid var(--line);
+          border-radius:var(--radius);padding:16px 20px;font-size:13px}
+  .status h3{margin:0 0 10px;font-size:14px}
+  .status ul{margin:0;padding-left:18px;color:var(--muted)}
+  .status li{margin:3px 0}
+  .status .empty{color:var(--muted)}
+  .steps{margin-top:18px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>听力题目生成器 · 在线版</h1>
+    <p>两个上传通道（Word 文档 + 听力录音） → 一个下载通道（生成 HTML）</p>
+  </header>
+
+  <div class="bar">
+    <label>套题名 <input id="setName" value="试卷1" placeholder="如：期末样题"></label>
+    <label>访问码（可选） <input id="accessCode" class="code" type="password" placeholder="留空"></label>
+    <label>会话 <span class="sid" id="sidText"></span></label>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <span class="tag">通道 ① 上传文档</span>
+      <h2>Word 试题文档</h2>
+      <p class="hint">仅支持 .docx，最大 50MB，可含图片与表格</p>
+      <label class="drop" id="docDrop">
+        <input type="file" id="docFile" accept=".docx">
+        <strong>点击选择或拖入 .docx 文件</strong>
+        <span>上传后自动关联到当前套题</span>
+      </label>
+      <div class="msg" id="docMsg"></div>
+    </section>
+
+    <section class="card">
+      <span class="tag t2">通道 ② 上传录音</span>
+      <h2>听力录音</h2>
+      <p class="hint">支持 .mp3 / .wav / .m4a，最大 100MB；整卷录音请传 mp3</p>
+      <label class="drop" id="audioDrop">
+        <input type="file" id="audioFile" accept=".mp3,.wav,.m4a,audio/*">
+        <strong>点击选择或拖入音频文件</strong>
+        <span>默认作为整卷「听力录音」</span>
+      </label>
+      <div class="field">
+        <span>音频键名</span>
+        <input id="audioName" value="听力录音" placeholder="整卷填「听力录音」，分题填题内音频名">
+      </div>
+      <div class="msg" id="audioMsg"></div>
+    </section>
+  </div>
+
+  <section class="card download">
+    <span class="tag t3">通道 ③ 下载成品</span>
+    <h2>生成并下载 HTML</h2>
+    <p class="hint">音频与图片已内嵌在 HTML 中，下载后可直接用浏览器打开</p>
+    <button class="btn" id="downloadBtn">生成并下载 HTML</button>
+    <div class="msg" id="dlMsg"></div>
+  </section>
+
+  <section class="status">
+    <h3>当前会话已上传的文件</h3>
+    <div id="statusBox"><span class="empty">尚未上传任何文件</span></div>
+  </section>
+
+  <div class="steps">使用顺序：先传文档 → 再传录音（可省略） → 点击生成下载。刷新页面仍保留本次会话。</div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let sid = sessionStorage.getItem('exam_sid') || '';
+  if(!/^[A-Za-z0-9_-]{1,64}$/.test(sid)){
+    sid = 's-' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g,'') : Date.now().toString(36));
+    sessionStorage.setItem('exam_sid', sid);
+  }
+  $('sidText').textContent = sid;
+  $('accessCode').value = sessionStorage.getItem('exam_code') || '';
+  $('accessCode').addEventListener('change', e => sessionStorage.setItem('exam_code', e.target.value.trim()));
+
+  function headers(){
+    return {
+      'X-Session-Id': sid,
+      'X-Access-Code': $('accessCode').value.trim()
+    };
+  }
+  function setMsg(id, text, type){
+    const el = $(id);
+    el.textContent = text;
+    el.className = 'msg ' + (type || '');
+  }
+  function renderStatus(data){
+    const box = $('statusBox');
+    if(!data.sets || !data.sets.length){
+      box.innerHTML = '<span class="empty">尚未上传任何文件</span>';
+      return;
+    }
+    box.innerHTML = '<ul>' + data.sets.map(s =>
+      '<li><b>' + s.name + '</b>：文档 ' + (s.docs.join('、') || '未上传') +
+      '；音频 ' + (s.audios.join('、') || '未上传') + '</li>'
+    ).join('') + '</ul>';
+  }
+  async function refreshStatus(){
+    try{
+      const r = await fetch('/api/status', {headers: headers()});
+      if(r.ok) renderStatus(await r.json());
+    }catch(e){}
+  }
+  function bindDrop(dropId, inputId){
+    const drop = $(dropId), input = $(inputId);
+    ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => {
+      e.preventDefault(); drop.classList.add('over');
+    }));
+    ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {
+      e.preventDefault(); drop.classList.remove('over');
+    }));
+    drop.addEventListener('drop', e => {
+      if(e.dataTransfer.files.length){ input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); }
+    });
+  }
+  bindDrop('docDrop','docFile');
+  bindDrop('audioDrop','audioFile');
+
+  $('docFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; if(!f) return;
+    setMsg('docMsg','正在上传…','');
+    const fd = new FormData();
+    fd.append('file', f);
+    fd.append('set_name', $('setName').value.trim() || '试卷1');
+    try{
+      const r = await fetch('/api/upload/doc', {method:'POST', headers: headers(), body: fd});
+      const d = await r.json();
+      if(!r.ok) throw new Error(d.detail || '上传失败');
+      setMsg('docMsg','✓ 已上传：' + d.filename,'ok');
+      renderStatus(d.status);
+    }catch(err){ setMsg('docMsg','✗ ' + err.message,'err'); }
+  });
+
+  $('audioFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; if(!f) return;
+    setMsg('audioMsg','正在上传…','');
+    const fd = new FormData();
+    fd.append('file', f);
+    fd.append('set_name', $('setName').value.trim() || '试卷1');
+    fd.append('audio_name', $('audioName').value.trim() || '听力录音');
+    try{
+      const r = await fetch('/api/upload/audio', {method:'POST', headers: headers(), body: fd});
+      const d = await r.json();
+      if(!r.ok) throw new Error(d.detail || '上传失败');
+      setMsg('audioMsg','✓ 已上传：' + d.filename,'ok');
+      renderStatus(d.status);
+    }catch(err){ setMsg('audioMsg','✗ ' + err.message,'err'); }
+  });
+
+  $('downloadBtn').addEventListener('click', async () => {
+    const btn = $('downloadBtn');
+    btn.disabled = true;
+    setMsg('dlMsg','正在生成 HTML，音频较大时可能需要几十秒…','');
+    try{
+      const r = await fetch('/api/download/html', {headers: headers()});
+      if(!r.ok){
+        const d = await r.json().catch(() => ({detail:'生成失败'}));
+        throw new Error(d.detail || '生成失败');
+      }
+      const blob = await r.blob();
+      const cd = r.headers.get('Content-Disposition') || '';
+      const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+      const name = m ? decodeURIComponent(m[1]) : '听力测试.html';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      setMsg('dlMsg','✓ HTML 已生成并开始下载（' + (blob.size/1024).toFixed(1) + ' KB）','ok');
+    }catch(err){ setMsg('dlMsg','✗ ' + err.message,'err'); }
+    finally{ btn.disabled = false; }
+  });
+
+  refreshStatus();
+})();
+</script>
+</body>
+</html>
